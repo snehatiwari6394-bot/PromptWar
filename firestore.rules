@@ -1,0 +1,1050 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Helper Primitives
+    // ---------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email == 'snehatiwari6394@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdminEmail()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isUserActive() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserDoc().accountStatus == 'active';
+    }
+
+    function isVerifiedHr() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserDoc().role == 'hr'
+        && getUserDoc().accountStatus == 'active';
+    }
+
+    function isVerifiedCompany() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserDoc().role == 'company'
+        && getUserDoc().accountStatus == 'active';
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isReqString(data, field, minLen, maxLen) {
+      return field in data && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidReviewerList(listData) {
+      return listData is list
+        && listData.size() <= 10
+        && (listData.size() == 0 || listData[0] is string);
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'accountStatus', 'organizationId', 'organizationName', 'designation', 'phone', 'isDemoData', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'email', 3, 200)
+        && isReqString(data, 'displayName', 1, 120)
+        && data.role in ['candidate', 'hr', 'company', 'admin']
+        && data.accountStatus in ['active', 'pending', 'rejected', 'suspended']
+        && isOptString(data, 'organizationId', 128)
+        && isOptString(data, 'organizationName', 160)
+        && isOptString(data, 'designation', 120)
+        && isOptString(data, 'phone', 32)
+        && isOptBool(data, 'isDemoData')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'email', 3, 200)
+        && isReqString(data, 'displayName', 1, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCandidateProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'college', 'department', 'graduationYear', 'allowHrSearch', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'college', 'department', 'graduationYear', 'phone', 'allowHrSearch', 'isDemoData', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'fullName', 1, 120)
+        && isReqString(data, 'email', 3, 200)
+        && isReqString(data, 'college', 1, 180)
+        && isReqString(data, 'department', 1, 140)
+        && data.graduationYear is number
+        && data.graduationYear >= 1980 && data.graduationYear <= 2040
+        && isOptString(data, 'phone', 32)
+        && data.allowHrSearch is bool
+        && isOptBool(data, 'isDemoData')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCandidateDirectory(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'college', 'department', 'graduationYear', 'allowHrSearch', 'hasVerifiedOffers', 'offerCount', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'college', 'department', 'graduationYear', 'allowHrSearch', 'maskedEmail', 'hasVerifiedOffers', 'offerCount', 'verificationStatus', 'reviewedByUid', 'reviewedByName', 'reviewedByRole', 'reviewNote', 'isDemoData', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'fullName', 1, 120)
+        && isReqString(data, 'college', 1, 180)
+        && isReqString(data, 'department', 1, 140)
+        && data.graduationYear is number
+        && data.allowHrSearch is bool
+        && isOptString(data, 'maskedEmail', 200)
+        && data.hasVerifiedOffers is bool
+        && data.offerCount is number && data.offerCount >= 0
+        && (!('verificationStatus' in data) || data.verificationStatus in ['Pending', 'Verified', 'Rejected'])
+        && isOptString(data, 'reviewedByUid', 128)
+        && isOptString(data, 'reviewedByName', 120)
+        && (!('reviewedByRole' in data) || data.reviewedByRole in ['company', 'hr', 'admin'])
+        && isOptString(data, 'reviewNote', 500)
+        && isOptBool(data, 'isDemoData')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['orgId', 'ownerUid', 'name', 'officialEmail', 'registrationNumber', 'contactPerson', 'industry', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'ownerUid', 'name', 'officialEmail', 'registrationNumber', 'website', 'contactPerson', 'industry', 'verificationStatus', 'verificationReason', 'reviewedByAdminUid', 'isDemoData', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidId(data.ownerUid)
+        && isReqString(data, 'name', 1, 160)
+        && isReqString(data, 'officialEmail', 3, 200)
+        && isReqString(data, 'registrationNumber', 1, 100)
+        && isOptString(data, 'website', 240)
+        && isReqString(data, 'contactPerson', 1, 120)
+        && isReqString(data, 'industry', 1, 120)
+        && data.verificationStatus in ['Pending', 'Verified', 'Rejected', 'Suspended']
+        && isOptString(data, 'verificationReason', 500)
+        && isOptString(data, 'reviewedByAdminUid', 128)
+        && isOptBool(data, 'isDemoData')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHrApplication(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'workEmail', 'companyName', 'designation', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'workEmail', 'companyName', 'organizationId', 'companyOwnerUid', 'designation', 'workContact', 'verificationStatus', 'reviewReason', 'reviewedByUid', 'isDemoData', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'fullName', 1, 120)
+        && isReqString(data, 'workEmail', 3, 200)
+        && isReqString(data, 'companyName', 1, 160)
+        && isOptString(data, 'organizationId', 128)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isReqString(data, 'designation', 1, 120)
+        && isOptString(data, 'workContact', 64)
+        && data.verificationStatus in ['Pending', 'Verified', 'Rejected', 'Suspended']
+        && isOptString(data, 'reviewReason', 500)
+        && isOptString(data, 'reviewedByUid', 128)
+        && isOptBool(data, 'isDemoData')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHrDirectory(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'companyName', 'designation', 'verificationStatus', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'companyName', 'organizationId', 'companyOwnerUid', 'designation', 'verificationStatus', 'isDemoData', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'fullName', 1, 120)
+        && isReqString(data, 'companyName', 1, 160)
+        && isOptString(data, 'organizationId', 128)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isReqString(data, 'designation', 1, 120)
+        && data.verificationStatus in ['Pending', 'Verified', 'Rejected', 'Suspended']
+        && isOptBool(data, 'isDemoData')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOffer(data) {
+      return data.keys().hasAll(['offerId', 'candidateEmail', 'candidateName', 'companyName', 'jobRole', 'offerDate', 'sourceType', 'verificationStatus', 'employmentStatus', 'signatureCheckStatus', 'companyConfirmed', 'aiRiskLevel', 'duplicateFlag', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['offerId', 'candidateId', 'candidateEmail', 'candidateName', 'companyId', 'companyOwnerUid', 'companyName', 'assignedHrUid', 'reviewerUids', 'jobRole', 'department', 'location', 'offerDate', 'joiningDate', 'expiryDate', 'sourceType', 'verificationStatus', 'employmentStatus', 'signatureCheckStatus', 'companyConfirmed', 'aiRiskLevel', 'duplicateFlag', 'documentSha256', 'extractedOfferRef', 'rejectionReason', 'isDemoData', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.offerId)
+        && data.offerId.size() <= 64
+        && isOptString(data, 'candidateId', 128)
+        && isReqString(data, 'candidateEmail', 3, 200)
+        && isReqString(data, 'candidateName', 1, 120)
+        && isOptString(data, 'companyId', 128)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isReqString(data, 'companyName', 1, 160)
+        && isOptString(data, 'assignedHrUid', 128)
+        && (!('reviewerUids' in data) || isValidReviewerList(data.reviewerUids))
+        && isReqString(data, 'jobRole', 1, 140)
+        && isOptString(data, 'department', 120)
+        && isOptString(data, 'location', 140)
+        && isReqString(data, 'offerDate', 4, 32)
+        && isOptString(data, 'joiningDate', 32)
+        && isOptString(data, 'expiryDate', 32)
+        && data.sourceType in ['company_issued', 'candidate_uploaded']
+        && data.verificationStatus in ['Pending Verification', 'Verified', 'Rejected', 'Expired']
+        && data.employmentStatus in ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined']
+        && data.signatureCheckStatus in ['Manual Verification Required', 'Signature Check Unavailable', 'Company Confirmed']
+        && data.companyConfirmed is bool
+        && data.aiRiskLevel in ['Low', 'Medium', 'High', 'Unavailable', 'Pending']
+        && data.duplicateFlag is bool
+        && isOptString(data, 'documentSha256', 128)
+        && isOptString(data, 'extractedOfferRef', 128)
+        && isOptString(data, 'rejectionReason', 500)
+        && isOptBool(data, 'isDemoData')
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfferCompensation(data) {
+      return data.keys().hasAll(['offerId', 'candidateEmail', 'grantedHrUids', 'currency', 'ctc', 'fixedSalary', 'variableSalary', 'updatedAt'])
+        && data.keys().hasOnly(['offerId', 'candidateId', 'candidateEmail', 'companyOwnerUid', 'grantedHrUids', 'currency', 'ctc', 'fixedSalary', 'variableSalary', 'documentId', 'documentFileName', 'isDemoData', 'updatedAt'])
+        && isValidId(data.offerId)
+        && isOptString(data, 'candidateId', 128)
+        && isReqString(data, 'candidateEmail', 3, 200)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isValidReviewerList(data.grantedHrUids)
+        && isReqString(data, 'currency', 1, 12)
+        && data.ctc is number && data.ctc >= 0
+        && data.fixedSalary is number && data.fixedSalary >= 0
+        && data.variableSalary is number && data.variableSalary >= 0
+        && isOptString(data, 'documentId', 128)
+        && isOptString(data, 'documentFileName', 220)
+        && isOptBool(data, 'isDemoData')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfferDocument(data) {
+      return data.keys().hasAll(['docId', 'offerId', 'ownerUid', 'grantedHrUids', 'fileName', 'mimeType', 'sizeBytes', 'sha256', 'createdAt'])
+        && data.keys().hasOnly(['docId', 'offerId', 'ownerUid', 'candidateId', 'candidateEmail', 'companyOwnerUid', 'grantedHrUids', 'fileName', 'mimeType', 'sizeBytes', 'sha256', 'storageMode', 'createdAt'])
+        && isValidId(data.docId)
+        && isValidId(data.offerId)
+        && isValidId(data.ownerUid)
+        && isOptString(data, 'candidateId', 128)
+        && isOptString(data, 'candidateEmail', 200)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isValidReviewerList(data.grantedHrUids)
+        && isReqString(data, 'fileName', 1, 220)
+        && isReqString(data, 'mimeType', 3, 80)
+        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 10485760
+        && isReqString(data, 'sha256', 16, 128)
+        && isOptString(data, 'storageMode', 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiAnalysis(data) {
+      return data.keys().hasAll(['offerId', 'status', 'riskLevel', 'explanation', 'analyzedAt'])
+        && data.keys().hasOnly(['offerId', 'candidateId', 'candidateEmail', 'companyOwnerUid', 'assignedHrUid', 'reviewerUids', 'status', 'modelUsed', 'ocrUsed', 'riskLevel', 'confidenceNote', 'extractedCompany', 'extractedCandidate', 'extractedRole', 'extractedOfferRef', 'salaryMatchStatus', 'suspiciousIndicators', 'missingInformation', 'explanation', 'recommendedNextStep', 'errorMessage', 'analyzedAt'])
+        && isValidId(data.offerId)
+        && isOptString(data, 'candidateId', 128)
+        && isOptString(data, 'candidateEmail', 200)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isOptString(data, 'assignedHrUid', 128)
+        && (!('reviewerUids' in data) || isValidReviewerList(data.reviewerUids))
+        && data.status in ['Completed', 'Unavailable', 'Failed']
+        && isOptString(data, 'modelUsed', 64)
+        && isOptBool(data, 'ocrUsed')
+        && data.riskLevel in ['Low', 'Medium', 'High', 'Unavailable']
+        && isOptString(data, 'confidenceNote', 200)
+        && isOptString(data, 'extractedCompany', 160)
+        && isOptString(data, 'extractedCandidate', 120)
+        && isOptString(data, 'extractedRole', 140)
+        && isOptString(data, 'extractedOfferRef', 128)
+        && isOptString(data, 'salaryMatchStatus', 100)
+        && (!('suspiciousIndicators' in data) || (data.suspiciousIndicators is list && data.suspiciousIndicators.size() <= 15 && (data.suspiciousIndicators.size() == 0 || data.suspiciousIndicators[0] is string)))
+        && (!('missingInformation' in data) || (data.missingInformation is list && data.missingInformation.size() <= 15 && (data.missingInformation.size() == 0 || data.missingInformation[0] is string)))
+        && isReqString(data, 'explanation', 1, 1500)
+        && isOptString(data, 'recommendedNextStep', 500)
+        && isOptString(data, 'errorMessage', 500)
+        && data.analyzedAt is timestamp;
+    }
+
+    function isValidVerificationRecord(data) {
+      return data.keys().hasAll(['recordId', 'offerId', 'actorUid', 'actorRole', 'actorName', 'action', 'newStatus', 'createdAt'])
+        && data.keys().hasOnly(['recordId', 'offerId', 'candidateId', 'companyOwnerUid', 'assignedHrUid', 'reviewerUids', 'actorUid', 'actorRole', 'actorName', 'action', 'previousStatus', 'newStatus', 'reason', 'createdAt'])
+        && isValidId(data.recordId)
+        && isValidId(data.offerId)
+        && isOptString(data, 'candidateId', 128)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isOptString(data, 'assignedHrUid', 128)
+        && (!('reviewerUids' in data) || isValidReviewerList(data.reviewerUids))
+        && isValidId(data.actorUid)
+        && data.actorRole in ['candidate', 'hr', 'company', 'admin']
+        && isReqString(data, 'actorName', 1, 120)
+        && isReqString(data, 'action', 1, 80)
+        && isOptString(data, 'previousStatus', 64)
+        && isReqString(data, 'newStatus', 1, 64)
+        && isOptString(data, 'reason', 600)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDuplicateAlert(data) {
+      return data.keys().hasAll(['alertId', 'offerId', 'matchType', 'severity', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['alertId', 'offerId', 'conflictingOfferId', 'candidateId', 'companyOwnerUid', 'assignedHrUid', 'reviewerUids', 'matchType', 'severity', 'reason', 'status', 'reviewedByUid', 'reviewNote', 'createdAt'])
+        && isValidId(data.alertId)
+        && isValidId(data.offerId)
+        && isOptString(data, 'conflictingOfferId', 64)
+        && isOptString(data, 'candidateId', 128)
+        && isOptString(data, 'companyOwnerUid', 128)
+        && isOptString(data, 'assignedHrUid', 128)
+        && (!('reviewerUids' in data) || isValidReviewerList(data.reviewerUids))
+        && data.matchType in ['exact_document_hash', 'repeated_offer_id', 'similar_offer_record']
+        && data.severity in ['Warning', 'High']
+        && isReqString(data, 'reason', 1, 500)
+        && data.status in ['Open', 'Reviewed_Safe', 'Confirmed_Duplicate']
+        && isOptString(data, 'reviewedByUid', 128)
+        && isOptString(data, 'reviewNote', 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConsentRequest(data) {
+      return data.keys().hasAll(['consentId', 'candidateId', 'candidateName', 'offerId', 'offerRole', 'companyName', 'hrUid', 'hrName', 'hrOrgName', 'requestedFields', 'reason', 'status', 'requestedAt', 'updatedAt'])
+        && data.keys().hasOnly(['consentId', 'candidateId', 'candidateName', 'offerId', 'offerRole', 'companyName', 'hrUid', 'hrName', 'hrOrgName', 'requestedFields', 'reason', 'status', 'requestedAt', 'respondedAt', 'revokedAt', 'expiresAt', 'isDemoData', 'updatedAt'])
+        && isValidId(data.consentId)
+        && isValidId(data.candidateId)
+        && isReqString(data, 'candidateName', 1, 120)
+        && isValidId(data.offerId)
+        && isReqString(data, 'offerRole', 1, 140)
+        && isReqString(data, 'companyName', 1, 160)
+        && isValidId(data.hrUid)
+        && isReqString(data, 'hrName', 1, 120)
+        && isReqString(data, 'hrOrgName', 1, 160)
+        && data.requestedFields is list && data.requestedFields.size() >= 1 && data.requestedFields.size() <= 10 && data.requestedFields[0] is string
+        && isReqString(data, 'reason', 1, 400)
+        && data.status in ['Pending', 'Approved', 'Rejected', 'Revoked']
+        && data.requestedAt is timestamp
+        && isOptString(data, 'respondedAt', 64)
+        && isOptString(data, 'revokedAt', 64)
+        && isOptString(data, 'expiresAt', 64)
+        && isOptBool(data, 'isDemoData')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['notifId', 'recipientUid', 'recipientRole', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['notifId', 'recipientUid', 'recipientRole', 'title', 'message', 'type', 'relatedEntityType', 'relatedEntityId', 'read', 'createdAt'])
+        && isValidId(data.notifId)
+        && isValidId(data.recipientUid)
+        && data.recipientRole in ['candidate', 'hr', 'company', 'admin']
+        && isReqString(data, 'title', 1, 140)
+        && isReqString(data, 'message', 1, 500)
+        && isReqString(data, 'type', 1, 64)
+        && isOptString(data, 'relatedEntityType', 64)
+        && isOptString(data, 'relatedEntityId', 128)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFraudReport(data) {
+      return data.keys().hasAll(['reportId', 'reporterUid', 'reporterRole', 'reporterName', 'category', 'reportedEntityType', 'reportedEntityName', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reportId', 'reporterUid', 'reporterRole', 'reporterName', 'category', 'reportedEntityType', 'reportedEntityId', 'reportedEntityName', 'relatedOfferId', 'description', 'evidenceDocumentId', 'evidenceFileName', 'status', 'investigatorUid', 'finalDecision', 'decisionReason', 'isDemoData', 'createdAt', 'updatedAt'])
+        && isValidId(data.reportId)
+        && isValidId(data.reporterUid)
+        && data.reporterRole in ['candidate', 'hr', 'company', 'admin']
+        && isReqString(data, 'reporterName', 1, 120)
+        && data.category in ['Fake Offer Letter', 'Misleading Compensation', 'Fake Company Identity', 'Fraudulent HR Account', 'Duplicate or Manipulated Offer', 'Other Misconduct']
+        && data.reportedEntityType in ['Candidate', 'HR', 'Company', 'Offer']
+        && isOptString(data, 'reportedEntityId', 128)
+        && isReqString(data, 'reportedEntityName', 1, 160)
+        && isOptString(data, 'relatedOfferId', 64)
+        && isReqString(data, 'description', 5, 1500)
+        && isOptString(data, 'evidenceDocumentId', 128)
+        && isOptString(data, 'evidenceFileName', 220)
+        && data.status in ['Submitted', 'Under Review', 'Additional Evidence Required', 'Resolved', 'Rejected']
+        && isOptString(data, 'investigatorUid', 128)
+        && isOptString(data, 'finalDecision', 200)
+        && isOptString(data, 'decisionReason', 800)
+        && isOptBool(data, 'isDemoData')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlacklistRecord(data) {
+      return data.keys().hasAll(['blacklistId', 'entityType', 'entityId', 'entityName', 'reason', 'evidenceSummary', 'investigationRef', 'adminUid', 'adminName', 'status', 'appealStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['blacklistId', 'entityType', 'entityId', 'entityName', 'reason', 'evidenceSummary', 'investigationRef', 'adminUid', 'adminName', 'status', 'appealStatus', 'isDemoData', 'createdAt', 'updatedAt'])
+        && isValidId(data.blacklistId)
+        && data.entityType in ['Candidate', 'HR', 'Company']
+        && isValidId(data.entityId)
+        && isReqString(data, 'entityName', 1, 160)
+        && isReqString(data, 'reason', 5, 800)
+        && isReqString(data, 'evidenceSummary', 3, 1000)
+        && isReqString(data, 'investigationRef', 1, 128)
+        && isValidId(data.adminUid)
+        && isReqString(data, 'adminName', 1, 120)
+        && data.status in ['Active', 'Overturned']
+        && data.appealStatus in ['None', 'Pending', 'Approved', 'Rejected']
+        && isOptBool(data, 'isDemoData')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppealRecord(data) {
+      return data.keys().hasAll(['appealId', 'blacklistId', 'appellantUid', 'appellantName', 'entityType', 'explanation', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['appealId', 'blacklistId', 'appellantUid', 'appellantName', 'entityType', 'explanation', 'supportingDetails', 'status', 'reviewedByAdminUid', 'adminDecisionReason', 'createdAt', 'updatedAt'])
+        && isValidId(data.appealId)
+        && isValidId(data.blacklistId)
+        && isValidId(data.appellantUid)
+        && isReqString(data, 'appellantName', 1, 120)
+        && data.entityType in ['Candidate', 'HR', 'Company']
+        && isReqString(data, 'explanation', 5, 1500)
+        && isOptString(data, 'supportingDetails', 1000)
+        && data.status in ['Submitted', 'Under Review', 'Approved', 'Rejected']
+        && isOptString(data, 'reviewedByAdminUid', 128)
+        && isOptString(data, 'adminDecisionReason', 800)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['logId', 'actorUid', 'actorRole', 'action', 'targetCollection', 'targetId', 'prevHash', 'entryHash', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'actorUid', 'actorRole', 'actorEmail', 'action', 'targetCollection', 'targetId', 'previousStatus', 'newStatus', 'reason', 'prevHash', 'entryHash', 'createdAt'])
+        && isValidId(data.logId)
+        && isValidId(data.actorUid)
+        && data.actorRole in ['candidate', 'hr', 'company', 'admin']
+        && isOptString(data, 'actorEmail', 200)
+        && isReqString(data, 'action', 1, 120)
+        && isReqString(data, 'targetCollection', 1, 64)
+        && isReqString(data, 'targetId', 1, 128)
+        && isOptString(data, 'previousStatus', 64)
+        && isOptString(data, 'newStatus', 64)
+        && isOptString(data, 'reason', 600)
+        && isReqString(data, 'prevHash', 8, 128)
+        && isReqString(data, 'entryHash', 8, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTransparencyAggregate(data) {
+      return data.keys().hasAll(['aggId', 'companyName', 'jobRole', 'location', 'sampleCount', 'verifiedCount', 'minCtc', 'maxCtc', 'medianCtc', 'avgFixedPct', 'avgVariablePct', 'updatedAt'])
+        && data.keys().hasOnly(['aggId', 'companyName', 'jobRole', 'location', 'sampleCount', 'verifiedCount', 'minCtc', 'maxCtc', 'medianCtc', 'avgFixedPct', 'avgVariablePct', 'isDemoData', 'updatedAt'])
+        && isValidId(data.aggId)
+        && isReqString(data, 'companyName', 1, 160)
+        && isReqString(data, 'jobRole', 1, 140)
+        && isReqString(data, 'location', 1, 120)
+        && data.sampleCount is number && data.sampleCount >= 3
+        && data.verifiedCount is number && data.verifiedCount >= 0
+        && data.minCtc is number && data.minCtc >= 0
+        && data.maxCtc is number && data.maxCtc >= data.minCtc
+        && data.medianCtc is number && data.medianCtc >= 0
+        && data.avgFixedPct is number && data.avgFixedPct >= 0 && data.avgFixedPct <= 100
+        && data.avgVariablePct is number && data.avgVariablePct >= 0 && data.avgVariablePct <= 100
+        && isOptBool(data, 'isDemoData')
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isBootstrappedAdminEmail();
+      allow create: if isValidId(uid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isOwner(uid) && isBootstrappedAdminEmail()));
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isBootstrappedAdminEmail();
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserAccount(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && (
+              (incoming().role == 'candidate' && incoming().accountStatus == 'active')
+              || (incoming().role in ['hr', 'company'] && incoming().accountStatus == 'pending')
+            )
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && (incoming().role == existing().role || (isOwner(uid) && isBootstrappedAdminEmail() && incoming().role == 'admin'))
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'organizationId', 'organizationName', 'role', 'updatedAt']))
+          || (
+            isVerifiedCompany()
+            && existing().role == 'hr'
+            && exists(/databases/$(database)/documents/hrApplications/$(uid))
+            && get(/databases/$(database)/documents/hrApplications/$(uid)).data.companyOwnerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'organizationId', 'organizationName', 'updatedAt'])
+          )
+          || (isOwner(uid) && existing().accountStatus != 'suspended' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'designation', 'organizationName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /candidateProfiles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isBootstrappedAdminEmail() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidCandidateProfile(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isOwner(uid) || isAdmin());
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidCandidateProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'college', 'department', 'graduationYear', 'phone', 'allowHrSearch', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /candidateDirectory/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (existing().uid == request.auth.uid || existing().allowHrSearch == true || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().allowHrSearch == true || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidCandidateDirectory(incoming())
+        && incoming().uid == uid
+        && incoming().updatedAt == request.time
+        && (isOwner(uid) || isAdmin());
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidCandidateDirectory(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'college', 'department', 'graduationYear', 'allowHrSearch', 'maskedEmail', 'hasVerifiedOffers', 'offerCount', 'updatedAt']))
+          || ((isVerifiedCompany() || isVerifiedHr()) && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'reviewedByUid', 'reviewedByName', 'reviewedByRole', 'reviewNote', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && isSignedIn() && (existing().ownerUid == request.auth.uid || existing().verificationStatus == 'Verified' || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || existing().verificationStatus == 'Verified' || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().orgId == orgId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().verificationStatus == 'Pending'));
+      allow update: if isSignedIn()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'verificationReason', 'reviewedByAdminUid', 'updatedAt']))
+          || (existing().ownerUid == request.auth.uid && existing().verificationStatus != 'Suspended' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'officialEmail', 'website', 'contactPerson', 'industry', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /hrApplications/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (existing().uid == request.auth.uid || existing().companyOwnerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().companyOwnerUid == request.auth.uid || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidHrApplication(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isOwner(uid) && incoming().verificationStatus == 'Pending'));
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidHrApplication(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'reviewReason', 'reviewedByUid', 'organizationId', 'companyOwnerUid', 'updatedAt']))
+          || (existing().companyOwnerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'reviewReason', 'reviewedByUid', 'updatedAt']))
+          || (isOwner(uid) && existing().verificationStatus != 'Suspended' && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'designation', 'workContact', 'companyName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /hrDirectory/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (existing().uid == request.auth.uid || existing().verificationStatus == 'Verified' || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || existing().verificationStatus == 'Verified' || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidHrDirectory(incoming())
+        && incoming().uid == uid
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isOwner(uid) && incoming().verificationStatus == 'Pending'));
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidHrDirectory(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().companyOwnerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt']))
+          || (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'companyName', 'designation', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId) && isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email)
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email)
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(offerId)
+        && isValidOffer(incoming())
+        && incoming().offerId == offerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isUserActive()
+        && (
+          isAdmin()
+          || (
+            incoming().createdByUid == request.auth.uid
+            && incoming().sourceType == 'candidate_uploaded'
+            && incoming().candidateId == request.auth.uid
+            && incoming().verificationStatus == 'Pending Verification'
+            && incoming().companyConfirmed == false
+          )
+          || (
+            incoming().createdByUid == request.auth.uid
+            && incoming().sourceType == 'company_issued'
+            && isVerifiedCompany()
+            && incoming().companyOwnerUid == request.auth.uid
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(offerId)
+        && isValidOffer(incoming())
+        && incoming().offerId == existing().offerId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isUserActive()
+        && (
+          isAdmin()
+          || (
+            (existing().candidateId == request.auth.uid || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['candidateId', 'employmentStatus', 'updatedAt'])
+          )
+          || (
+            existing().companyOwnerUid == request.auth.uid
+            && isVerifiedCompany()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['employmentStatus', 'companyConfirmed', 'signatureCheckStatus', 'verificationStatus', 'rejectionReason', 'aiRiskLevel', 'updatedAt'])
+          )
+          || (
+            (existing().assignedHrUid == request.auth.uid || (request.auth.uid in existing().reviewerUids))
+            && isVerifiedHr()
+            && existing().verificationStatus != 'Expired'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'rejectionReason', 'signatureCheckStatus', 'aiRiskLevel', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /offerCompensations/{offerId} {
+      allow get: if isValidId(offerId) && isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email)
+        || existing().companyOwnerUid == request.auth.uid
+        || (request.auth.uid in existing().grantedHrUids)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email)
+        || existing().companyOwnerUid == request.auth.uid
+        || (request.auth.uid in existing().grantedHrUids)
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(offerId)
+        && isValidOfferCompensation(incoming())
+        && incoming().offerId == offerId
+        && incoming().updatedAt == request.time
+        && isUserActive()
+        && (
+          isAdmin()
+          || (incoming().candidateId == request.auth.uid && incoming().grantedHrUids.size() == 0)
+          || (incoming().companyOwnerUid == request.auth.uid && isVerifiedCompany() && incoming().grantedHrUids.size() == 0)
+        );
+      allow update: if isSignedIn()
+        && isValidId(offerId)
+        && isValidOfferCompensation(incoming())
+        && incoming().offerId == existing().offerId
+        && incoming().updatedAt == request.time
+        && isUserActive()
+        && (
+          isAdmin()
+          || (
+            (existing().candidateId == request.auth.uid || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['candidateId', 'grantedHrUids', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /offerDocuments/{docId} {
+      allow get: if isValidId(docId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid
+        || existing().candidateId == request.auth.uid
+        || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email)
+        || existing().companyOwnerUid == request.auth.uid
+        || (request.auth.uid in existing().grantedHrUids)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerUid == request.auth.uid
+        || existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || (request.auth.uid in existing().grantedHrUids)
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(docId)
+        && isValidOfferDocument(incoming())
+        && incoming().docId == docId
+        && incoming().createdAt == request.time
+        && isUserActive()
+        && (isAdmin() || incoming().ownerUid == request.auth.uid);
+      allow update: if isSignedIn()
+        && isValidId(docId)
+        && isValidOfferDocument(incoming())
+        && incoming().docId == existing().docId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            (existing().candidateId == request.auth.uid || (request.auth.token.email_verified == true && existing().candidateEmail == request.auth.token.email))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['candidateId', 'grantedHrUids'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /aiAnalyses/{offerId} {
+      allow get: if isValidId(offerId) && isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(offerId)
+        && isValidAiAnalysis(incoming())
+        && incoming().offerId == offerId
+        && incoming().analyzedAt == request.time
+        && (
+          isAdmin()
+          || incoming().candidateId == request.auth.uid
+          || (incoming().companyOwnerUid == request.auth.uid && isVerifiedCompany())
+          || ((incoming().assignedHrUid == request.auth.uid || (request.auth.uid in incoming().reviewerUids)) && isVerifiedHr())
+        );
+      allow update: if isSignedIn()
+        && isValidId(offerId)
+        && isValidAiAnalysis(incoming())
+        && incoming().offerId == existing().offerId
+        && incoming().analyzedAt == request.time
+        && (
+          isAdmin()
+          || existing().candidateId == request.auth.uid
+          || (existing().companyOwnerUid == request.auth.uid && isVerifiedCompany())
+          || ((existing().assignedHrUid == request.auth.uid || (request.auth.uid in existing().reviewerUids)) && isVerifiedHr())
+        );
+      allow delete: if false;
+    }
+
+    match /verificationRecords/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(recordId)
+        && isValidVerificationRecord(incoming())
+        && incoming().recordId == recordId
+        && incoming().createdAt == request.time
+        && isUserActive()
+        && (isAdmin() || incoming().actorUid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    match /duplicateAlerts/{alertId} {
+      allow get: if isValidId(alertId) && isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().companyOwnerUid == request.auth.uid
+        || existing().assignedHrUid == request.auth.uid
+        || (request.auth.uid in existing().reviewerUids)
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(alertId)
+        && isValidDuplicateAlert(incoming())
+        && incoming().alertId == alertId
+        && incoming().createdAt == request.time
+        && isUserActive();
+      allow update: if isSignedIn()
+        && isValidId(alertId)
+        && isValidDuplicateAlert(incoming())
+        && incoming().alertId == existing().alertId
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || isVerifiedHr())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedByUid', 'reviewNote']);
+      allow delete: if false;
+    }
+
+    match /consentRequests/{consentId} {
+      allow get: if isValidId(consentId) && isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().hrUid == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().candidateId == request.auth.uid
+        || existing().hrUid == request.auth.uid
+        || isBootstrappedAdminEmail()
+      );
+      allow create: if isSignedIn()
+        && isValidId(consentId)
+        && isValidConsentRequest(incoming())
+        && incoming().consentId == consentId
+        && incoming().requestedAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isVerifiedHr() && incoming().hrUid == request.auth.uid && incoming().status == 'Pending')
+        );
+      allow update: if isSignedIn()
+        && isValidId(consentId)
+        && isValidConsentRequest(incoming())
+        && incoming().consentId == existing().consentId
+        && incoming().candidateId == existing().candidateId
+        && incoming().hrUid == existing().hrUid
+        && incoming().requestedAt == existing().requestedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().candidateId == request.auth.uid
+            && incoming().status in ['Approved', 'Rejected', 'Revoked']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAt', 'revokedAt', 'expiresAt', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().recipientUid == request.auth.uid || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().notifId == notifId
+        && incoming().createdAt == request.time
+        && (
+          isUserActive()
+          || (incoming().type in ['hr_application_submitted', 'company_application_submitted'] && incoming().recipientRole in ['company', 'admin'])
+        );
+      allow update: if isSignedIn()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().notifId == existing().notifId
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && (existing().recipientUid == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    match /fraudReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(reportId)
+        && isValidFraudReport(incoming())
+        && incoming().reportId == reportId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isUserActive()
+        && (isAdmin() || (incoming().reporterUid == request.auth.uid && incoming().status == 'Submitted'));
+      allow update: if isSignedIn()
+        && isValidId(reportId)
+        && isValidFraudReport(incoming())
+        && incoming().reportId == existing().reportId
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'investigatorUid', 'finalDecision', 'decisionReason', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /blacklistRecords/{blacklistId} {
+      allow get: if isValidId(blacklistId) && isSignedIn() && (existing().entityId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().entityId == request.auth.uid || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(blacklistId)
+        && isValidBlacklistRecord(incoming())
+        && incoming().blacklistId == blacklistId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(blacklistId)
+        && isValidBlacklistRecord(incoming())
+        && incoming().blacklistId == existing().blacklistId
+        && incoming().entityId == existing().entityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().entityId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['appealStatus', 'updatedAt']) && incoming().appealStatus == 'Pending')
+        );
+      allow delete: if false;
+    }
+
+    match /appeals/{appealId} {
+      allow get: if isValidId(appealId) && isSignedIn() && (existing().appellantUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().appellantUid == request.auth.uid || isBootstrappedAdminEmail());
+      allow create: if isSignedIn()
+        && isValidId(appealId)
+        && isValidAppealRecord(incoming())
+        && incoming().appealId == appealId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (incoming().appellantUid == request.auth.uid && incoming().status == 'Submitted'));
+      allow update: if isSignedIn()
+        && isValidId(appealId)
+        && isValidAppealRecord(incoming())
+        && incoming().appealId == existing().appealId
+        && incoming().appellantUid == existing().appellantUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedByAdminUid', 'adminDecisionReason', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isBootstrappedAdminEmail();
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().logId == logId
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().actorUid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    match /transparencyAggregates/{aggId} {
+      allow get: if isValidId(aggId) && existing().sampleCount >= 3;
+      allow list: if existing().sampleCount >= 3;
+      allow create: if isSignedIn()
+        && isValidId(aggId)
+        && isValidTransparencyAggregate(incoming())
+        && incoming().aggId == aggId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(aggId)
+        && isValidTransparencyAggregate(incoming())
+        && incoming().aggId == existing().aggId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+  }
+}

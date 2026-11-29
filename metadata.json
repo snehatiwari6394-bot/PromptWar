@@ -1,0 +1,6 @@
+{
+  "name": "OfferTrust",
+  "description": "A Transparent and Verified Recruitment Offer Portal connecting candidates, HR professionals, companies, and administrators with AI-assisted verification and consent-based compensation sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

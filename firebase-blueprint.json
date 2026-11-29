@@ -1,0 +1,523 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account record storing role and account status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["candidate", "hr", "company", "admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "pending", "rejected", "suspended"] },
+        "organizationId": { "type": "string", "maxLength": 128 },
+        "organizationName": { "type": "string", "maxLength": 160 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator registry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "CandidateProfile": {
+      "title": "CandidateProfile",
+      "description": "Private academic and personal profile of a candidate.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "college": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "graduationYear": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 32 },
+        "allowHrSearch": { "type": "boolean" },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "college", "department", "graduationYear", "allowHrSearch", "createdAt", "updatedAt"]
+    },
+    "CandidateDirectoryEntry": {
+      "title": "CandidateDirectoryEntry",
+      "description": "Searchable candidate metadata without confidential salary or private documents.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "college": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "graduationYear": { "type": "number" },
+        "allowHrSearch": { "type": "boolean" },
+        "maskedEmail": { "type": "string", "maxLength": 200 },
+        "hasVerifiedOffers": { "type": "boolean" },
+        "offerCount": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["Pending", "Verified", "Rejected"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedByRole": { "type": "string", "enum": ["company", "hr", "admin"] },
+        "reviewNote": { "type": "string", "maxLength": 500 },
+        "isDemoData": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "college", "department", "graduationYear", "allowHrSearch", "hasVerifiedOffers", "offerCount", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Registered employer organization subject to admin verification.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officialEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "registrationNumber": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "website": { "type": "string", "maxLength": 240 },
+        "contactPerson": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "industry": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["Pending", "Verified", "Rejected", "Suspended"] },
+        "verificationReason": { "type": "string", "maxLength": 500 },
+        "reviewedByAdminUid": { "type": "string", "maxLength": 128 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "ownerUid", "name", "officialEmail", "registrationNumber", "contactPerson", "industry", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "HrApplication": {
+      "title": "HrApplication",
+      "description": "HR professional verification record linked to an organization.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "workEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "organizationId": { "type": "string", "maxLength": 128 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "workContact": { "type": "string", "maxLength": 64 },
+        "verificationStatus": { "type": "string", "enum": ["Pending", "Verified", "Rejected", "Suspended"] },
+        "reviewReason": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "workEmail", "companyName", "designation", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "HrDirectoryEntry": {
+      "title": "HrDirectoryEntry",
+      "description": "Searchable HR directory metadata linked to an employer organization.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "organizationId": { "type": "string", "maxLength": 128 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["Pending", "Verified", "Rejected", "Suspended"] },
+        "isDemoData": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "companyName", "designation", "verificationStatus", "updatedAt"]
+    },
+    "OfferRecord": {
+      "title": "OfferRecord",
+      "description": "Offer metadata separating verification status from employment status; sensitive compensation stored in offerCompensations.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "candidateEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "candidateName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "companyId": { "type": "string", "maxLength": 128 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "assignedHrUid": { "type": "string", "maxLength": 128 },
+        "reviewerUids": { "type": "array" },
+        "jobRole": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "department": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 140 },
+        "offerDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "joiningDate": { "type": "string", "maxLength": 32 },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "sourceType": { "type": "string", "enum": ["company_issued", "candidate_uploaded"] },
+        "verificationStatus": { "type": "string", "enum": ["Pending Verification", "Verified", "Rejected", "Expired"] },
+        "employmentStatus": { "type": "string", "enum": ["Offered", "Accepted", "Declined", "Withdrawn", "Joined"] },
+        "signatureCheckStatus": { "type": "string", "enum": ["Manual Verification Required", "Signature Check Unavailable", "Company Confirmed"] },
+        "companyConfirmed": { "type": "boolean" },
+        "aiRiskLevel": { "type": "string", "enum": ["Low", "Medium", "High", "Unavailable", "Pending"] },
+        "duplicateFlag": { "type": "boolean" },
+        "documentSha256": { "type": "string", "maxLength": 128 },
+        "extractedOfferRef": { "type": "string", "maxLength": 128 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "isDemoData": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "candidateEmail", "candidateName", "companyName", "jobRole", "offerDate", "sourceType", "verificationStatus", "employmentStatus", "signatureCheckStatus", "companyConfirmed", "aiRiskLevel", "duplicateFlag", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "OfferCompensation": {
+      "title": "OfferCompensation",
+      "description": "Consent-gated confidential compensation and private document reference for an offer.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "candidateEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "grantedHrUids": { "type": "array" },
+        "currency": { "type": "string", "maxLength": 12 },
+        "ctc": { "type": "number" },
+        "fixedSalary": { "type": "number" },
+        "variableSalary": { "type": "number" },
+        "documentId": { "type": "string", "maxLength": 128 },
+        "documentFileName": { "type": "string", "maxLength": 220 },
+        "isDemoData": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "candidateEmail", "grantedHrUids", "currency", "ctc", "fixedSalary", "variableSalary", "updatedAt"]
+    },
+    "OfferDocument": {
+      "title": "OfferDocument",
+      "description": "Private offer document metadata linked to server vault file and consent ACL.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "candidateEmail": { "type": "string", "maxLength": 200 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "grantedHrUids": { "type": "array" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "sizeBytes": { "type": "number" },
+        "sha256": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "storageMode": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "offerId", "ownerUid", "grantedHrUids", "fileName", "mimeType", "sizeBytes", "sha256", "createdAt"]
+    },
+    "AiAnalysis": {
+      "title": "AiAnalysis",
+      "description": "Advisory Gemini AI document analysis without raw confidential salary figures.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "candidateEmail": { "type": "string", "maxLength": 200 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "assignedHrUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Completed", "Unavailable", "Failed"] },
+        "modelUsed": { "type": "string", "maxLength": 64 },
+        "ocrUsed": { "type": "boolean" },
+        "riskLevel": { "type": "string", "enum": ["Low", "Medium", "High", "Unavailable"] },
+        "confidenceNote": { "type": "string", "maxLength": 200 },
+        "extractedCompany": { "type": "string", "maxLength": 160 },
+        "extractedCandidate": { "type": "string", "maxLength": 120 },
+        "extractedRole": { "type": "string", "maxLength": 140 },
+        "extractedOfferRef": { "type": "string", "maxLength": 128 },
+        "salaryMatchStatus": { "type": "string", "maxLength": 100 },
+        "suspiciousIndicators": { "type": "array" },
+        "missingInformation": { "type": "array" },
+        "explanation": { "type": "string", "maxLength": 1500 },
+        "recommendedNextStep": { "type": "string", "maxLength": 500 },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "analyzedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "status", "riskLevel", "explanation", "analyzedAt"]
+    },
+    "VerificationRecord": {
+      "title": "VerificationRecord",
+      "description": "Verification decision and history record for an offer.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["candidate", "hr", "company", "admin"] },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "previousStatus": { "type": "string", "maxLength": 64 },
+        "newStatus": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordId", "offerId", "actorUid", "actorRole", "actorName", "action", "newStatus", "createdAt"]
+    },
+    "DuplicateAlert": {
+      "title": "DuplicateAlert",
+      "description": "Flagged duplicate or suspiciously similar offer alert.",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "conflictingOfferId": { "type": "string", "maxLength": 64 },
+        "candidateId": { "type": "string", "maxLength": 128 },
+        "companyOwnerUid": { "type": "string", "maxLength": 128 },
+        "matchType": { "type": "string", "enum": ["exact_document_hash", "repeated_offer_id", "similar_offer_record"] },
+        "severity": { "type": "string", "enum": ["Warning", "High"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Open", "Reviewed_Safe", "Confirmed_Duplicate"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alertId", "offerId", "matchType", "severity", "reason", "status", "createdAt"]
+    },
+    "ConsentRequest": {
+      "title": "ConsentRequest",
+      "description": "Candidate consent record governing HR access to compensation details.",
+      "type": "object",
+      "properties": {
+        "consentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "candidateName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "offerId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "offerRole": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "hrUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hrName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "hrOrgName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "requestedFields": { "type": "array" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected", "Revoked"] },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "respondedAt": { "type": "string", "maxLength": 64 },
+        "revokedAt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["consentId", "candidateId", "candidateName", "offerId", "offerRole", "companyName", "hrUid", "hrName", "hrOrgName", "requestedFields", "reason", "status", "requestedAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app user notification linked to a target record.",
+      "type": "object",
+      "properties": {
+        "notifId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientRole": { "type": "string", "enum": ["candidate", "hr", "company", "admin"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "maxLength": 64 },
+        "relatedEntityType": { "type": "string", "maxLength": 64 },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notifId", "recipientUid", "recipientRole", "title", "message", "type", "read", "createdAt"]
+    },
+    "FraudReport": {
+      "title": "FraudReport",
+      "description": "User-submitted report of suspected recruitment fraud or misconduct.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterRole": { "type": "string", "enum": ["candidate", "hr", "company", "admin"] },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Fake Offer Letter", "Misleading Compensation", "Fake Company Identity", "Fraudulent HR Account", "Duplicate or Manipulated Offer", "Other Misconduct"] },
+        "reportedEntityType": { "type": "string", "enum": ["Candidate", "HR", "Company", "Offer"] },
+        "reportedEntityId": { "type": "string", "maxLength": 128 },
+        "reportedEntityName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "relatedOfferId": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "evidenceDocumentId": { "type": "string", "maxLength": 128 },
+        "evidenceFileName": { "type": "string", "maxLength": 220 },
+        "status": { "type": "string", "enum": ["Submitted", "Under Review", "Additional Evidence Required", "Resolved", "Rejected"] },
+        "investigatorUid": { "type": "string", "maxLength": 128 },
+        "finalDecision": { "type": "string", "maxLength": 200 },
+        "decisionReason": { "type": "string", "maxLength": 800 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "reporterUid", "reporterRole", "reporterName", "category", "reportedEntityType", "reportedEntityName", "description", "status", "createdAt", "updatedAt"]
+    },
+    "BlacklistRecord": {
+      "title": "BlacklistRecord",
+      "description": "Administrator-approved blacklist record backed by investigation evidence.",
+      "type": "object",
+      "properties": {
+        "blacklistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["Candidate", "HR", "Company"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entityName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "evidenceSummary": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "investigationRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Overturned"] },
+        "appealStatus": { "type": "string", "enum": ["None", "Pending", "Approved", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blacklistId", "entityType", "entityId", "entityName", "reason", "evidenceSummary", "investigationRef", "adminUid", "adminName", "status", "appealStatus", "createdAt", "updatedAt"]
+    },
+    "AppealRecord": {
+      "title": "AppealRecord",
+      "description": "Appeal submitted by an affected party against a blacklist decision.",
+      "type": "object",
+      "properties": {
+        "appealId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blacklistId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "appellantUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "appellantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "entityType": { "type": "string", "enum": ["Candidate", "HR", "Company"] },
+        "explanation": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "supportingDetails": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Submitted", "Under Review", "Approved", "Rejected"] },
+        "reviewedByAdminUid": { "type": "string", "maxLength": 128 },
+        "adminDecisionReason": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appealId", "blacklistId", "appellantUid", "appellantName", "entityType", "explanation", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only SHA-256 hash-chained audit trail record.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["candidate", "hr", "company", "admin"] },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetCollection": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "previousStatus": { "type": "string", "maxLength": 64 },
+        "newStatus": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 600 },
+        "prevHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "entryHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "actorRole", "action", "targetCollection", "targetId", "prevHash", "entryHash", "createdAt"]
+    },
+    "TransparencyAggregate": {
+      "title": "TransparencyAggregate",
+      "description": "Anonymized aggregated compensation benchmarks with minimum cohort threshold.",
+      "type": "object",
+      "properties": {
+        "aggId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "jobRole": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sampleCount": { "type": "number" },
+        "verifiedCount": { "type": "number" },
+        "minCtc": { "type": "number" },
+        "maxCtc": { "type": "number" },
+        "medianCtc": { "type": "number" },
+        "avgFixedPct": { "type": "number" },
+        "avgVariablePct": { "type": "number" },
+        "isDemoData": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["aggId", "companyName", "jobRole", "location", "sampleCount", "verifiedCount", "minCtc", "maxCtc", "medianCtc", "avgFixedPct", "avgVariablePct", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts and role assignments"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized platform administrators"
+    },
+    "/candidateProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/CandidateProfile" },
+      "description": "Candidate private profile details"
+    },
+    "/candidateDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/CandidateDirectoryEntry" },
+      "description": "Searchable candidate directory without private compensation or documents"
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Registered employer organizations"
+    },
+    "/hrApplications/{uid}": {
+      "schema": { "$ref": "#/entities/HrApplication" },
+      "description": "HR professional registrations and verification status"
+    },
+    "/hrDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/HrDirectoryEntry" },
+      "description": "Searchable HR directory metadata"
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/OfferRecord" },
+      "description": "Offer metadata and separate verification/employment status"
+    },
+    "/offerCompensations/{offerId}": {
+      "schema": { "$ref": "#/entities/OfferCompensation" },
+      "description": "Consent-gated confidential salary and private document references"
+    },
+    "/offerDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/OfferDocument" },
+      "description": "Private offer document metadata and consent ACL"
+    },
+    "/aiAnalyses/{offerId}": {
+      "schema": { "$ref": "#/entities/AiAnalysis" },
+      "description": "Gemini AI advisory verification reports"
+    },
+    "/verificationRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/VerificationRecord" },
+      "description": "Chronological offer verification history"
+    },
+    "/duplicateAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/DuplicateAlert" },
+      "description": "Duplicate offer detection warnings"
+    },
+    "/consentRequests/{consentId}": {
+      "schema": { "$ref": "#/entities/ConsentRequest" },
+      "description": "Candidate-controlled consent requests from HR"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "In-app user notifications"
+    },
+    "/fraudReports/{reportId}": {
+      "schema": { "$ref": "#/entities/FraudReport" },
+      "description": "Fraud reports and administrator investigation records"
+    },
+    "/blacklistRecords/{blacklistId}": {
+      "schema": { "$ref": "#/entities/BlacklistRecord" },
+      "description": "Verified blacklist records"
+    },
+    "/appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/AppealRecord" },
+      "description": "Blacklist appeals and administrator rulings"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable-style SHA-256 hash-chained audit trail"
+    },
+    "/transparencyAggregates/{aggId}": {
+      "schema": { "$ref": "#/entities/TransparencyAggregate" },
+      "description": "Public anonymized compensation benchmarks (k >= 3 cohort minimum)"
+    }
+  }
+}
