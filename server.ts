@@ -6,7 +6,6 @@ import { createRequire } from 'module';
 import multer from 'multer';
 import type { Archiver, ArchiverOptions } from 'archiver';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
 import { initializeApp as initializeAdminApp, getApps, getApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
@@ -21,7 +20,9 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const BOOTSTRAPPED_ADMIN_EMAIL = 'snehatiwari6394@gmail.com';
-const VAULT_DIR = path.resolve(process.cwd(), 'private_vault');
+const VAULT_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'private_vault')
+  : path.resolve(process.cwd(), 'private_vault');
 const EVIDENCE_DIR = path.resolve(VAULT_DIR, 'evidence');
 const OFFERS_DIR = path.resolve(VAULT_DIR, 'offers');
 const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -162,7 +163,7 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-async function startServer() {
+export function createApiApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
@@ -174,10 +175,13 @@ async function startServer() {
   if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
     allowedOrigins.add(process.env.APP_URL);
   }
+  if (process.env.VERCEL_URL) {
+    allowedOrigins.add(`https://${process.env.VERCEL_URL}`);
+  }
 
   app.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.headers.origin;
-    if (origin && (allowedOrigins.has(origin) || origin.endsWith('.run.app'))) {
+    if (origin && (allowedOrigins.has(origin) || origin.endsWith('.run.app') || origin.endsWith('.vercel.app'))) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
@@ -957,6 +961,12 @@ Provide a thorough verification checklist, red-flag analysis, recommended action
     return res.status(500).json({ error: 'Unexpected server error.' });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
+
   // Vite dev middleware or static dist serving
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
@@ -965,6 +975,7 @@ Provide a thorough verification checklist, red-flag analysis, recommended action
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -977,7 +988,9 @@ Provide a thorough verification checklist, red-flag analysis, recommended action
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start Verihire server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start Verihire server:', err);
+    process.exit(1);
+  });
+}

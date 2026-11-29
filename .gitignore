@@ -3,6 +3,7 @@ build/
 dist/
 coverage/
 private_vault/
+.vercel/
 .DS_Store
 *.log
 .env*
